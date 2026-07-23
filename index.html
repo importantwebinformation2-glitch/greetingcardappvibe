@@ -337,6 +337,7 @@
                 <button class="btn" id="shareBtn" disabled>Share</button>
             </div>
         </div>
+
         
         <div class="card preview-container">
             <h2>Preview</h2>
@@ -372,7 +373,9 @@
         let audioBlob = null;
         let videoBlob = null;
         let generatedBlob = null;
-        let generatedType = null; // 'image' or 'video'
+        let generatedType = null;
+        let audioDuration = 0;
+        let videoDuration = 0;
         
         // Canvas context
         const ctx = previewCanvas.getContext('2d');
@@ -436,7 +439,7 @@
             }
         }
         
-        // Render canvas with text
+        // Render canvas with text - FIXED: Clear canvas before drawing to prevent duplication
         function renderCanvas(name = '', proverb = '') {
             clearCanvas();
             
@@ -502,18 +505,26 @@
             reader.readAsDataURL(file);
         }
         
-        // Handle music upload
+        // Handle music upload - FIXED: Get audio duration
         function handleMusicUpload(e) {
             const file = e.target.files[0];
             if (!file) return;
             
             uploadedMusic = URL.createObjectURL(file);
             audioBlob = file;
+            
+            // Get audio duration
+            const audio = new Audio(uploadedMusic);
+            audio.addEventListener('loadedmetadata', () => {
+                audioDuration = audio.duration * 1000; // in milliseconds
+                console.log('Audio duration:', audioDuration);
+            });
+            
             updateMediaPreview();
             updateGenerateButtonText();
         }
         
-        // Handle video upload
+        // Handle video upload - FIXED: Get video duration
         function handleVideoUpload(e) {
             const file = e.target.files[0];
             if (!file) return;
@@ -522,11 +533,20 @@
             videoBlob = file;
             videoPreview.src = uploadedVideo;
             videoPreview.classList.remove('hidden');
+            
+            // Get video duration
+            const video = document.createElement('video');
+            video.src = uploadedVideo;
+            video.addEventListener('loadedmetadata', () => {
+                videoDuration = video.duration * 1000; // in milliseconds
+                console.log('Video duration:', videoDuration);
+            });
+            
             updateMediaPreview();
             updateGenerateButtonText();
         }
         
-        // Update media preview section
+        // Update media preview section with delete buttons
         function updateMediaPreview() {
             mediaPreviewContainer.innerHTML = '';
             
@@ -567,6 +587,7 @@
                 deleteBtn.onclick = () => {
                     uploadedMusic = null;
                     audioBlob = null;
+                    audioDuration = 0;
                     musicUploadInput.value = '';
                     updateMediaPreview();
                     updateGenerateButtonText();
@@ -594,6 +615,7 @@
                 deleteBtn.onclick = () => {
                     uploadedVideo = null;
                     videoBlob = null;
+                    videoDuration = 0;
                     videoUploadInput.value = '';
                     videoPreview.classList.add('hidden');
                     updateMediaPreview();
@@ -645,7 +667,7 @@
             }, 'image/jpeg', 0.92);
         }
         
-        // Generate video greeting
+        // Generate video greeting - FIXED: Play till audio and video fully end
         async function generateVideoGreeting(name, proverb) {
             try {
                 // Create a temporary canvas for video frames
@@ -703,41 +725,55 @@
                 let audioContext = null;
                 let audioSource = null;
                 let audioBuffer = null;
+                let audioStartTime = null;
+                let audioPlaying = false;
                 
                 if (uploadedMusic) {
                     audioContext = new (window.AudioContext || window.webkitAudioContext)();
                     
                     // Load audio file
-                    fetch(uploadedMusic)
-                        .then(response => response.arrayBuffer())
-                        .then(arrayBuffer => audioContext.decodeAudioData(arrayBuffer))
-                        .then(buffer => {
-                            audioBuffer = buffer;
-                        })
-                        .catch(e => {
-                            console.error('Error loading audio:', e);
-                        });
+                    try {
+                        const response = await fetch(uploadedMusic);
+                        const arrayBuffer = await response.arrayBuffer();
+                        audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+                        audioDuration = audioBuffer.duration * 1000;
+                    } catch (e) {
+                        console.error('Error loading audio:', e);
+                    }
                 }
                 
                 // Create video element if video is uploaded
                 const videoElement = document.createElement('video');
                 videoElement.src = uploadedVideo || '';
                 videoElement.muted = true;
-                videoElement.loop = true;
+                videoElement.loop = false;
                 
+                let videoReady = false;
                 if (uploadedVideo) {
                     await new Promise((resolve) => {
-                        videoElement.onloadedmetadata = resolve;
+                        videoElement.onloadedmetadata = () => {
+                            videoDuration = videoElement.duration * 1000;
+                            videoReady = true;
+                            resolve();
+                        };
                         videoElement.onerror = () => alert('Error loading video');
                     });
                     videoElement.play().catch(e => console.error('Error playing video:', e));
+                } else {
+                    videoReady = true;
                 }
+                
+                // Calculate total duration - use the longest of audio or video
+                const totalDuration = Math.max(audioDuration, videoDuration, 5000);
+                console.log('Total duration:', totalDuration, 'ms');
                 
                 // Animation function
                 let startTime = null;
-                let audioStartTime = null;
+                let finished = false;
                 
                 const drawFrame = (timestamp) => {
+                    if (finished) return;
+                    
                     if (!startTime) startTime = timestamp;
                     const elapsed = timestamp - startTime;
                     
@@ -759,7 +795,7 @@
                     }
                     
                     // Draw video frame if video exists
-                    if (uploadedVideo && !videoElement.paused && !videoElement.ended) {
+                    if (uploadedVideo && videoElement.readyState >= videoElement.HAVE_CURRENT_DATA) {
                         videoCtx.drawImage(videoElement, 0, 0, videoCanvas.width, videoCanvas.height);
                     }
                     
@@ -781,20 +817,22 @@
                     videoCtx.fillText(name, videoCanvas.width / 2, videoCanvas.height / 3);
                     videoCtx.fillText(proverb, videoCanvas.width / 2, videoCanvas.height / 2);
                     
-                    // Play audio if available
-                    if (audioBuffer && !audioStartTime && elapsed >= 100) {
+                    // Play audio if available and not already playing
+                    if (audioBuffer && !audioPlaying && elapsed >= 100) {
+                        audioPlaying = true;
                         audioStartTime = timestamp;
                         audioSource = audioContext.createBufferSource();
                         audioSource.buffer = audioBuffer;
                         audioSource.connect(audioContext.destination);
-                        audioSource.start(0, elapsed / 1000);
+                        audioSource.start(0, 0);
                     }
                     
-                    // Continue animation
-                    if (elapsed < 5000) { // 5 seconds
+                    // Continue animation until all media finishes
+                    if (elapsed < totalDuration) {
                         requestAnimationFrame(drawFrame);
                     } else {
                         // Stop recording
+                        finished = true;
                         mediaRecorder.stop();
                         if (audioSource) {
                             audioSource.stop();
@@ -802,6 +840,9 @@
                         }
                         if (videoElement) {
                             videoElement.pause();
+                        }
+                        if (audioContext) {
+                            audioContext.close();
                         }
                     }
                 };
