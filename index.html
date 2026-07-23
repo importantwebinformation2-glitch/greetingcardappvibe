@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Greetings Card Generator</title>
+    <style>
+        :root {
+            --app-bg: #FFE4E1; /* Rose background */
+            --btn-color: #0000FF; /* Blue buttons */
+            --btn-hover: #0000CC;
+        }
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            background-color: var(--app-bg);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #8B0000;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #555;
+        }
+        
+        input[type="text"],
+        input[type="file"],
+        select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+            background: #f9f9f9;
+        }
+        
+        input[type="color"] {
+            width: 100%;
+            height: 50px;
+            padding: 5px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        
+        .color-picker-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .color-picker-container input[type="color"] {
+            width: 60px;
+            height: 50px;
+        }
+        
+        .color-picker-container span {
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .checkbox-group {
+            display: flex;
+            gap: 20px;
+            margin-top: 10px;
+        }
+        
+        .checkbox-group label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: normal;
+            margin-bottom: 0;
+            cursor: pointer;
+        }
+        
+        .checkbox-group input[type="checkbox"] {
+            width: auto;
+            margin: 0;
+        }
+        
+        .btn {
+            background-color: var(--btn-color);
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            display: inline-block;
+            margin-right: 10px;
+        }
+        
+        .btn:hover {
+            background-color: var(--btn-hover);
+        }
+        
+        .btn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 20px;
+        }
+        
+        .preview-container {
+            text-align: center;
+            margin: 30px 0;
+        }
+        
+        #previewCanvas {
+            max-width: 100%;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            background: #f0f0f0;
+        }
+        
+        #videoPreview {
+            max-width: 100%;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            margin-top: 10px;
+            display: none;
+        }
+        
+        .media-controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+        
+        .media-info {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .font-options {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+        }
+        
+        .upload-info {
+            margin-top: 5px;
+            font-size: 12px;
+            color: #888;
+        }
+        
+        @media (max-width: 768px) {
+            .checkbox-group {
+                flex-direction: column;
+                gap: 5px;
+            }
+            
+            .button-group {
+                flex-direction: column;
+            }
+            
+            .btn {
+                width: 100%;
+                margin-right: 0;
+                margin-bottom: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎉 Greetings Card Generator</h1>
+        
+        <div class="card">
+            <h2>Create Your Greeting</h2>
+            
+            <div class="form-group">
+                <label for="greetingName">Greeting Name *</label>
+                <input type="text" id="greetingName" placeholder="e.g., Good Morning, Happy Birthday, Merry Christmas">
+                <div class="upload-info">Enter the main greeting text</div>
+            </div>
+            
+            <div class="form-group">
+                <label for="greetingProverb">Greeting Proverb/Message *</label>
+                <input type="text" id="greetingProverb" placeholder="e.g., Wishing you a wonderful day!">
+                <div class="upload-info">Enter your custom message or proverb</div>
+            </div>
+            
+            <div class="form-group">
+                <label>Colors</label>
+                <div class="color-picker-container">
+                    <span>Background:</span>
+                    <input type="color" id="bgColor" value="#ffffff">
+                    <span>Font:</span>
+                    <input type="color" id="fontColor" value="#000000">
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label for="bgImage">Background Image (Optional)</label>
+                <input type="file" id="bgImage" accept="image/*">
+                <div class="upload-info">Upload an image to use as background</div>
+            </div>
+            
+            <div class="form-group">
+                <label for="musicUpload">Upload Music (Optional)</label>
+                <input type="file" id="musicUpload" accept="audio/*">
+                <div class="upload-info">Upload an audio file for background music</div>
+            </div>
+            
+            <div class="form-group">
+                <label for="videoUpload">Upload Video (Optional)</label>
+                <input type="file" id="videoUpload" accept="video/*">
+                <div class="upload-info">Upload a video file to create a video greeting</div>
+            </div>
+            
+            <div class="form-group">
+                <label>Font Options</label>
+                <div class="font-options">
+                    <div>
+                        <label for="fontFace">Font Face</label>
+                        <select id="fontFace">
+                            <option value="Arial">Arial</option>
+                            <option value="Times New Roman">Times New Roman</option>
+                            <option value="Courier New">Courier New</option>
+                            <option value="Georgia">Georgia</option>
+                            <option value="Verdana">Verdana</option>
+                            <option value="Comic Sans MS">Comic Sans MS</option>
+                            <option value="Impact">Impact</option>
+                            <option value="Lucida Console">Lucida Console</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="fontSize">Font Size</label>
+                        <select id="fontSize">
+                            <option value="16">16px</option>
+                            <option value="20">20px</option>
+                            <option value="24">24px</option>
+                            <option value="28" selected>28px</option>
+                            <option value="32">32px</option>
+                            <option value="36">36px</option>
+                            <option value="40">40px</option>
+                            <option value="48">48px</option>
+                            <option value="56">56px</option>
+                            <option value="64">64px</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="checkbox-group">
+                    <label><input type="checkbox" id="isBold"> Bold</label>
+                    <label><input type="checkbox" id="isItalic"> Italic</label>
+                </div>
+            </div>
+            
+            <div class="button-group">
+                <button class="btn" id="generateBtn">Generate Greeting</button>
+                <button class="btn" id="downloadBtn" disabled>Download Image</button>
+                <button class="btn" id="shareBtn" disabled>Share on Social Media</button>
+                <button class="btn" id="playMusicBtn" disabled>Play Music</button>
+                <button class="btn" id="stopMusicBtn" disabled>Stop Music</button>
+            </div>
+        </div>
+        
+        <div class="card preview-container">
+            <h2>Preview</h2>
+            <canvas id="previewCanvas" width="800" height="600"></canvas>
+            <video id="videoPreview" controls></video>
+            <div id="mediaInfo" class="media-info"></div>
+        </div>
+    </div>
+    
+    <script>
+        // DOM Elements
+        const greetingNameInput = document.getElementById('greetingName');
+        const greetingProverbInput = document.getElementById('greetingProverb');
+        const bgColorInput = document.getElementById('bgColor');
+        const fontColorInput = document.getElementById('fontColor');
+        const bgImageInput = document.getElementById('bgImage');
+        const musicUploadInput = document.getElementById('musicUpload');
+        const videoUploadInput = document.getElementById('videoUpload');
+        const fontFaceSelect = document.getElementById('fontFace');
+        const fontSizeSelect = document.getElementById('fontSize');
+        const isBoldCheckbox = document.getElementById('isBold');
+        const isItalicCheckbox = document.getElementById('isItalic');
+        const generateBtn = document.getElementById('generateBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const shareBtn = document.getElementById('shareBtn');
+        const playMusicBtn = document.getElementById('playMusicBtn');
+        const stopMusicBtn = document.getElementById('stopMusicBtn');
+        const previewCanvas = document.getElementById('previewCanvas');
+        const videoPreview = document.getElementById('videoPreview');
+        const mediaInfo = document.getElementById('mediaInfo');
+        
+        // State
+        let bgImage = null;
+        let uploadedMusic = null;
+        let uploadedVideo = null;
+        let audioContext = null;
+        let audioSource = null;
+        let isPlaying = false;
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        
+        // Canvas context
+        const ctx = previewCanvas.getContext('2d');
+        
+        // Initialize
+        function init() {
+            // Set initial canvas background
+            clearCanvas();
+            
+            // Event Listeners
+            generateBtn.addEventListener('click', generateGreeting);
+            downloadBtn.addEventListener('click', downloadImage);
+            shareBtn.addEventListener('click', shareOnSocialMedia);
+            playMusicBtn.addEventListener('click', playMusic);
+            stopMusicBtn.addEventListener('click', stopMusic);
+            
+            bgImageInput.addEventListener('change', handleBgImageUpload);
+            musicUploadInput.addEventListener('change', handleMusicUpload);
+            videoUploadInput.addEventListener('change', handleVideoUpload);
+            
+            // Real-time preview (optional)
+            [greetingNameInput, greetingProverbInput, bgColorInput, fontColorInput, 
+             fontFaceSelect, fontSizeSelect, isBoldCheckbox, isItalicCheckbox].forEach(el => {
+                el.addEventListener('input', debounce(generateGreeting, 500));
+            });
+        }
+        
+        // Debounce function
+        function debounce(func, wait) {
+            let timeout;
+            return function executedFunction(...args) {
+                const later = () => {
+                    clearTimeout(timeout);
+                    func(...args);
+                };
+                clearTimeout(timeout);
+                timeout = setTimeout(later, wait);
+            };
+        }
+        
+        // Clear canvas
+        function clearCanvas() {
+            ctx.fillStyle = bgColorInput.value;
+            ctx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+        }
+        
+        // Handle background image upload
+        function handleBgImageUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                bgImage = new Image();
+                bgImage.onload = function() {
+                    generateGreeting();
+                };
+                bgImage.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        // Handle music upload
+        function handleMusicUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            uploadedMusic = URL.createObjectURL(file);
+            mediaInfo.textContent = `Music: ${file.name} (Ready to play)`;
+            playMusicBtn.disabled = false;
+            stopMusicBtn.disabled = false;
+        }
+        
+        // Handle video upload
+        function handleVideoUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            uploadedVideo = URL.createObjectURL(file);
+            videoPreview.src = uploadedVideo;
+            videoPreview.style.display = 'block';
+            mediaInfo.textContent = `Video: ${file.name} (Use Generate to create video greeting)`;
+        }
+        
+        // Play music
+        function playMusic() {
+            if (!uploadedMusic) {
+                alert('Please upload music first');
+                return;
+            }
+            
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            
+            if (audioSource) {
+                audioSource.disconnect();
+            }
+            
+            audioSource = audioContext.createMediaElementSource(document.getElementById('audioElement'));
+            audioSource.connect(audioContext.destination);
+            
+            const audio = document.getElementById('audioElement') || createAudioElement();
+            audio.src = uploadedMusic;
+            audio.play().catch(e => {
+                console.error('Error playing audio:', e);
+            });
+            
+            isPlaying = true;
+        }
+        
+        // Create audio element
+        function createAudioElement() {
+            const audio = document.createElement('audio');
+            audio.id = 'audioElement';
+            audio.style.display = 'none';
+            document.body.appendChild(audio);
+            return audio;
+        }
+        
+        // Stop music
+        function stopMusic() {
+            const audio = document.getElementById('audioElement');
+            if (audio) {
+                audio.pause();
+                audio.currentTime = 0;
+            }
+            
+            if (audioSource) {
+                audioSource.disconnect();
+                audioSource = null;
+            }
+            
+            isPlaying = false;
+        }
+        
+        // Generate greeting
+        function generateGreeting() {
+            const name = greetingNameInput.value.trim();
+            const proverb = greetingProverbInput.value.trim();
+            
+            if (!name || !proverb) {
+                alert('Please enter both Greeting Name and Proverb');
+                return;
+            }
+            
+            // Clear canvas
+            clearCanvas();
+            
+            // Draw background image if uploaded
+            if (bgImage && bgImage.complete) {
+                const ratio = Math.min(
+                    previewCanvas.width / bgImage.width,
+                    previewCanvas.height / bgImage.height
+                );
+                const newWidth = bgImage.width * ratio;
+                const newHeight = bgImage.height * ratio;
+                const x = (previewCanvas.width - newWidth) / 2;
+                const y = (previewCanvas.height - newHeight) / 2;
+                
+                ctx.drawImage(bgImage, x, y, newWidth, newHeight);
+            }
+            
+            // Set font properties
+            const fontSize = parseInt(fontSizeSelect.value);
+            const fontFace = fontFaceSelect.value;
+            const isBold = isBoldCheckbox.checked;
+            const isItalic = isItalicCheckbox.checked;
+            
+            let fontStyle = '';
+            if (isBold) fontStyle += 'bold ';
+            if (isItalic) fontStyle += 'italic ';
+            fontStyle += `${fontSize}px ${fontFace}`;
+            
+            ctx.font = fontStyle;
+            ctx.fillStyle = fontColorInput.value;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            // Draw greeting name (larger, at top)
+            ctx.font = `bold ${fontSize * 1.5}px ${fontFace}`;
+            ctx.fillText(name, previewCanvas.width / 2, previewCanvas.height / 3);
+            
+            // Draw proverb (below name)
+            ctx.font = fontStyle;
+            ctx.fillText(proverb, previewCanvas.width / 2, previewCanvas.height / 2);
+            
+            // Enable download and share buttons
+            downloadBtn.disabled = false;
+            shareBtn.disabled = false;
+            
+            // If video is uploaded, offer to create video greeting
+            if (uploadedVideo) {
+                if (confirm('Video uploaded! Would you like to create a video greeting with your text overlay?')) {
+                    createVideoGreeting();
+                }
+            }
+        }
+        
+        // Create video greeting
+        async function createVideoGreeting() {
+            if (!uploadedVideo) {
+                alert('Please upload a video first');
+                return;
+            }
+            
+            try {
+                // Create a temporary video element
+                const tempVideo = document.createElement('video');
+                tempVideo.src = uploadedVideo;
+                tempVideo.muted = true;
+                tempVideo.loop = true;
+                
+                // Wait for video to load
+                await new Promise((resolve) => {
+                    tempVideo.onloadedmetadata = resolve;
+                    tempVideo.onerror = () => alert('Error loading video');
+                });
+                
+                // Create a canvas for video processing
+                const videoCanvas = document.createElement('canvas');
+                videoCanvas.width = tempVideo.videoWidth;
+                videoCanvas.height = tempVideo.videoHeight;
+                const videoCtx = videoCanvas.getContext('2d');
+                
+                // Create a stream from the canvas
+                const stream = videoCanvas.captureStream(30);
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+                
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) {
+                        recordedChunks.push(e.data);
+                    }
+                };
+                
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    
+                    // Create download link
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'greeting-video.webm';
+                    a.click();
+                    
+                    URL.revokeObjectURL(url);
+                    recordedChunks = [];
+                };
+                
+                // Start recording
+                mediaRecorder.start();
+                
+                // Draw video frames with text overlay
+                let animationId;
+                const drawFrame = () => {
+                    if (tempVideo.paused || tempVideo.ended) return;
+                    
+                    videoCtx.clearRect(0, 0, videoCanvas.width, videoCanvas.height);
+                    videoCtx.drawImage(tempVideo, 0, 0, videoCanvas.width, videoCanvas.height);
+                    
+                    // Draw text overlay
+                    const fontSize = parseInt(fontSizeSelect.value);
+                    const fontFace = fontFaceSelect.value;
+                    const isBold = isBoldCheckbox.checked;
+                    const isItalic = isItalicCheckbox.checked;
+                    
+                    let fontStyle = '';
+                    if (isBold) fontStyle += 'bold ';
+                    if (isItalic) fontStyle += 'italic ';
+                    fontStyle += `${fontSize * 2}px ${fontFace}`;
+                    
+                    videoCtx.font = fontStyle;
+                    videoCtx.fillStyle = fontColorInput.value;
+                    videoCtx.textAlign = 'center';
+                    videoCtx.textBaseline = 'middle';
+                    videoCtx.fillText(greetingNameInput.value, videoCanvas.width / 2, videoCanvas.height / 3);
+                    videoCtx.fillText(greetingProverbInput.value, videoCanvas.width / 2, videoCanvas.height / 2);
+                    
+                    animationId = requestAnimationFrame(drawFrame);
+                };
+                
+                tempVideo.play().then(() => {
+                    drawFrame();
+                }).catch(e => {
+                    console.error('Error playing video:', e);
+                    mediaRecorder.stop();
+                });
+                
+                // Stop recording after 5 seconds (or let user stop)
+                setTimeout(() => {
+                    cancelAnimationFrame(animationId);
+                    mediaRecorder.stop();
+                    tempVideo.pause();
+                }, 5000);
+                
+                alert('Recording your video greeting for 5 seconds. It will download automatically.');
+                
+            } catch (error) {
+                console.error('Error creating video greeting:', error);
+                alert('Error creating video greeting: ' + error.message);
+            }
+        }
+        
+        // Download image
+        function downloadImage() {
+            const link = document.createElement('a');
+            link.download = 'greeting-card.png';
+            link.href = previewCanvas.toDataURL('image/png');
+            link.click();
+        }
+        
+        // Share on social media
+        async function shareOnSocialMedia() {
+            const name = greetingNameInput.value.trim();
+            const proverb = greetingProverbInput.value.trim();
+            const text = `${name}: ${proverb}`;
+            
+            // Convert canvas to blob
+            const blob = await new Promise(resolve => {
+                previewCanvas.toBlob(resolve, 'image/png');
+            });
+            
+            const files = [new File([blob], 'greeting-card.png', { type: 'image/png' })];
+            
+            try {
+                // Try Web Share API
+                if (navigator.share) {
+                    await navigator.share({
+                        title: name,
+                        text: proverb,
+                        files: files
+                    });
+                } else {
+                    // Fallback: download or show instructions
+                    alert('Web Share API not supported. You can download the image and share it manually.');
+                    downloadImage();
+                }
+            } catch (error) {
+                console.error('Error sharing:', error);
+                // Fallback to download
+                downloadImage();
+                alert('Sharing failed. Image downloaded instead.');
+            }
+        }
+        
+        // Initialize the app
+        init();
+    </script>
+</body>
+</html>
