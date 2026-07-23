@@ -245,18 +245,6 @@
             display: none !important;
         }
         
-        .status-message {
-            padding: 10px;
-            margin: 10px 0;
-            border-radius: 6px;
-            text-align: center;
-        }
-        
-        .status-success {
-            background: #d4edda;
-            color: #155724;
-        }
-        
         @media (max-width: 768px) {
             .checkbox-group {
                 flex-direction: column;
@@ -732,7 +720,7 @@
             }, 'image/jpeg', 0.92);
         }
         
-        // Generate video greeting - FIXED: All media plays simultaneously
+        // Generate video greeting - MP4 format with audio
         async function generateVideoGreeting(name, proverb) {
             try {
                 generateBtn.disabled = true;
@@ -745,7 +733,7 @@
                 let width = 800;
                 let height = 600;
                 
-                // Use video dimensions if available, otherwise use canvas dimensions
+                // Use video dimensions if available
                 if (uploadedVideo) {
                     const tempVideo = document.createElement('video');
                     tempVideo.src = uploadedVideo;
@@ -760,16 +748,85 @@
                 videoCanvas.width = width;
                 videoCanvas.height = height;
                 
-                // Create stream from canvas
-                const stream = videoCanvas.captureStream(30);
+                // Create video element for playback
+                const videoElement = document.createElement('video');
+                videoElement.src = uploadedVideo || '';
+                videoElement.muted = true;
+                videoElement.loop = false;
+                videoElement.crossOrigin = 'anonymous';
                 
-                // Setup MediaRecorder
+                // Load video metadata
+                if (uploadedVideo) {
+                    await new Promise((resolve, reject) => {
+                        videoElement.onloadedmetadata = () => {
+                            videoDuration = videoElement.duration * 1000;
+                            resolve();
+                        };
+                        videoElement.onerror = () => reject(new Error('Error loading video'));
+                    });
+                }
+                
+                // Create audio element for playback
+                const audioElement = document.createElement('audio');
+                audioElement.src = uploadedMusic || '';
+                audioElement.crossOrigin = 'anonymous';
+                
+                // Load audio metadata
+                if (uploadedMusic) {
+                    await new Promise((resolve, reject) => {
+                        audioElement.onloadedmetadata = () => {
+                            audioDuration = audioElement.duration * 1000;
+                            resolve();
+                        };
+                        audioElement.onerror = () => reject(new Error('Error loading audio'));
+                    });
+                }
+                
+                // Calculate total duration
+                const totalDuration = Math.max(audioDuration, videoDuration, 5000);
+                console.log('Total duration:', totalDuration + 'ms');
+                
+                // Create canvas stream
+                const canvasStream = videoCanvas.captureStream(30);
+                
+                // Setup MediaRecorder with MP4 format
+                // Try MP4 with H.264 video and AAC audio codecs
+                const mimeType = 'video/mp4;codecs=avc1,aac';
+                
+                // Check if mimeType is supported
+                if (!MediaRecorder.isTypeSupported(mimeType)) {
+                    console.warn('MP4 with avc1,aac not supported, trying webm as fallback');
+                    alert('MP4 format not fully supported in your browser. Video will be generated but may not include audio.');
+                }
+                
                 const options = {
-                    mimeType: 'video/mp4;codecs=avc1',
-                    videoBitsPerSecond: 2500000
+                    mimeType: mimeType,
+                    videoBitsPerSecond: 2500000,
+                    audioBitsPerSecond: 128000
                 };
                 
-                const mediaRecorder = new MediaRecorder(stream, options);
+                // Create combined stream with audio if available
+                let recordStream = canvasStream;
+                
+                if (uploadedMusic) {
+                    // Create audio context for streaming
+                    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    
+                    // Create media element source from audio
+                    const mediaElementSource = audioContext.createMediaElementSource(audioElement);
+                    
+                    // Create destination stream
+                    const audioDestination = audioContext.createMediaStreamDestination();
+                    mediaElementSource.connect(audioDestination);
+                    
+                    // Combine video and audio streams
+                    recordStream = new MediaStream([
+                        ...canvasStream.getVideoTracks(),
+                        ...audioDestination.stream.getAudioTracks()
+                    ]);
+                }
+                
+                const mediaRecorder = new MediaRecorder(recordStream, options);
                 const chunks = [];
                 
                 mediaRecorder.ondataavailable = (e) => {
@@ -779,14 +836,14 @@
                 };
                 
                 mediaRecorder.onstop = () => {
-                    const blob = new Blob(chunks, { type: 'video/mp4' });
+                    const blob = new Blob(chunks, { type: mimeType });
                     generatedBlob = blob;
                     generatedType = 'video';
                     downloadBtn.disabled = false;
                     shareBtn.disabled = false;
                     generateBtn.disabled = false;
                     generateBtn.textContent = uploadedMusic || uploadedVideo ? 'Generate Video Greeting' : 'Generate Image Greeting';
-                    alert('Video greeting generated! Ready to download.');
+                    alert('MP4 video greeting generated! Ready to download.');
                 };
                 
                 mediaRecorder.onerror = (e) => {
@@ -796,75 +853,35 @@
                     alert('Error recording video: ' + e.message);
                 };
                 
+                // Start recording
                 mediaRecorder.start();
                 
-                // Setup audio
-                let audioContext = null;
-                let audioSource = null;
-                let audioBuffer = null;
-                let audioStarted = false;
-                
-                // Load audio if music uploaded
-                if (uploadedMusic) {
-                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
-                    
-                    try {
-                        const response = await fetch(uploadedMusic);
-                        const arrayBuffer = await response.arrayBuffer();
-                        audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-                        audioDuration = audioBuffer.duration * 1000;
-                    } catch (e) {
-                        console.error('Error loading audio:', e);
-                        alert('Error loading audio file. Please try a different file.');
-                        mediaRecorder.stop();
-                        generateBtn.disabled = false;
-                        generateBtn.textContent = uploadedMusic || uploadedVideo ? 'Generate Video Greeting' : 'Generate Image Greeting';
-                        return;
-                    }
-                }
-                
-                // Setup video
-                const videoElement = document.createElement('video');
-                videoElement.src = uploadedVideo || '';
-                videoElement.muted = true;
-                videoElement.loop = false;
-                videoElement.crossOrigin = 'anonymous';
-                
-                let videoReady = false;
-                
+                // Start video playback if exists
                 if (uploadedVideo) {
-                    await new Promise((resolve, reject) => {
-                        videoElement.onloadedmetadata = () => {
-                            videoDuration = videoElement.duration * 1000;
-                            videoReady = true;
-                            resolve();
-                        };
-                        videoElement.onerror = () => reject(new Error('Error loading video'));
-                    });
-                    
-                    // Start video playback
                     try {
                         await videoElement.play();
                     } catch (e) {
                         console.error('Video playback error:', e);
-                        // Try without sound
                         videoElement.muted = true;
                         await videoElement.play();
                     }
-                } else {
-                    videoReady = true;
                 }
                 
-                // Calculate total duration - use the longest
-                const totalDuration = Math.max(audioDuration, videoDuration, 5000);
-                console.log('Generating video for:', totalDuration + 'ms');
+                // Start audio playback if exists
+                if (uploadedMusic) {
+                    audioElement.volume = 1.0;
+                    try {
+                        await audioElement.play();
+                    } catch (e) {
+                        console.error('Audio playback error:', e);
+                    }
+                }
                 
                 // Animation function
                 let startTime = null;
                 let finished = false;
-                let lastFrameTime = 0;
                 
-                const drawFrame = async (timestamp) => {
+                const drawFrame = (timestamp) => {
                     if (finished) return;
                     
                     if (!startTime) startTime = timestamp;
@@ -874,7 +891,7 @@
                     videoCtx.fillStyle = bgColorInput.value;
                     videoCtx.fillRect(0, 0, videoCanvas.width, videoCanvas.height);
                     
-                    // Draw background image if exists (centered and scaled)
+                    // Draw background image if exists
                     if (bgImage && bgImage.complete) {
                         const ratio = Math.min(
                             videoCanvas.width / bgImage.width,
@@ -887,42 +904,41 @@
                         videoCtx.drawImage(bgImage, x, y, newWidth, newHeight);
                     }
                     
-                    // Draw video frame if video exists and is playing
+                    // Draw video frame if video exists
                     if (uploadedVideo && videoElement.readyState >= videoElement.HAVE_CURRENT_DATA) {
-                        // Draw video full size
                         videoCtx.drawImage(videoElement, 0, 0, videoCanvas.width, videoCanvas.height);
                     }
                     
-                    // Set up text styling with stroke for visibility over video
+                    // Draw text ON TOP with stroke for visibility
                     const fontSize = parseInt(fontSizeSelect.value);
                     const fontFace = fontFaceSelect.value;
                     const isBold = isBoldCheckbox.checked;
                     const isItalic = isItalicCheckbox.checked;
                     
-                    // Calculate text positions - adjusted to be visible over video
-                    const textYOffset = videoCanvas.height * 0.15; // 15% from top for name
-                    const textYOffset2 = videoCanvas.height * 0.5; // 50% from top for proverb
-                    
                     let fontStyle = '';
                     if (isBold) fontStyle += 'bold ';
                     if (isItalic) fontStyle += 'italic ';
                     
-                    // Draw greeting name - larger and at top
+                    // Position text at top and center of canvas
+                    const nameY = videoCanvas.height * 0.2; // 20% from top
+                    const proverbY = videoCanvas.height * 0.5; // 50% from top
+                    
+                    // Draw greeting name
                     if (name) {
-                        const nameFontSize = fontSize * 2.5; // Larger for visibility
+                        const nameFontSize = fontSize * 2.5;
                         videoCtx.font = fontStyle + `${nameFontSize}px ${fontFace}`;
                         videoCtx.fillStyle = fontColorInput.value;
                         videoCtx.textAlign = 'center';
                         videoCtx.textBaseline = 'middle';
                         
-                        // Add black stroke for better visibility
+                        // Black outline for visibility
                         videoCtx.strokeStyle = '#000000';
-                        videoCtx.lineWidth = 4;
-                        videoCtx.strokeText(name, videoCanvas.width / 2, textYOffset);
-                        videoCtx.fillText(name, videoCanvas.width / 2, textYOffset);
+                        videoCtx.lineWidth = 6;
+                        videoCtx.strokeText(name, videoCanvas.width / 2, nameY);
+                        videoCtx.fillText(name, videoCanvas.width / 2, nameY);
                     }
                     
-                    // Draw proverb - below name
+                    // Draw proverb
                     if (proverb) {
                         const proverbFontSize = fontSize * 1.8;
                         videoCtx.font = fontStyle + `${proverbFontSize}px ${fontFace}`;
@@ -931,47 +947,28 @@
                         videoCtx.textBaseline = 'middle';
                         
                         videoCtx.strokeStyle = '#000000';
-                        videoCtx.lineWidth = 3;
-                        videoCtx.strokeText(proverb, videoCanvas.width / 2, textYOffset2);
-                        videoCtx.fillText(proverb, videoCanvas.width / 2, textYOffset2);
-                    }
-                    
-                    // Start audio playback if not started and we have audio
-                    if (audioBuffer && !audioStarted && elapsed >= 100) {
-                        audioStarted = true;
-                        audioSource = audioContext.createBufferSource();
-                        audioSource.buffer = audioBuffer;
-                        audioSource.connect(audioContext.destination);
-                        audioSource.start(0);
-                        console.log('Audio playback started');
+                        videoCtx.lineWidth = 4;
+                        videoCtx.strokeText(proverb, videoCanvas.width / 2, proverbY);
+                        videoCtx.fillText(proverb, videoCanvas.width / 2, proverbY);
                     }
                     
                     // Continue animation until all media finishes
                     if (elapsed < totalDuration) {
                         requestAnimationFrame(drawFrame);
                     } else {
-                        // Stop everything
                         finished = true;
-                        mediaRecorder.stop();
                         
-                        if (audioSource) {
-                            try {
-                                audioSource.stop();
-                            } catch (e) {
-                                console.log('Audio source already stopped');
-                            }
-                            audioSource = null;
-                        }
-                        
+                        // Stop video and audio
                         if (videoElement) {
                             videoElement.pause();
                             videoElement.currentTime = 0;
                         }
-                        
-                        if (audioContext) {
-                            audioContext.close();
+                        if (audioElement) {
+                            audioElement.pause();
+                            audioElement.currentTime = 0;
                         }
                         
+                        mediaRecorder.stop();
                         generateBtn.disabled = false;
                         generateBtn.textContent = uploadedMusic || uploadedVideo ? 'Generate Video Greeting' : 'Generate Image Greeting';
                     }
