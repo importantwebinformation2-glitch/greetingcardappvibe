@@ -79,6 +79,7 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            flex-wrap: wrap;
         }
         
         .color-picker-container input[type="color"] {
@@ -175,6 +176,11 @@
             gap: 15px;
             flex-wrap: wrap;
             margin-top: 15px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            border: 1px dashed #ccc;
         }
         
         .media-item {
@@ -183,6 +189,7 @@
             border-radius: 8px;
             padding: 10px;
             background: white;
+            min-width: 220px;
         }
         
         .media-item img,
@@ -190,31 +197,36 @@
         .media-item audio {
             max-width: 200px;
             max-height: 150px;
+            display: block;
         }
         
         .media-item .delete-btn {
             position: absolute;
-            top: 5px;
-            right: 5px;
+            top: -10px;
+            right: -10px;
             background: #ff4444;
             color: white;
             border: none;
             border-radius: 50%;
-            width: 25px;
-            height: 25px;
+            width: 30px;
+            height: 30px;
             cursor: pointer;
-            font-size: 12px;
+            font-size: 18px;
             line-height: 1;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            z-index: 100;
         }
         
         .media-item .delete-btn:hover {
             background: #cc0000;
+            transform: scale(1.1);
         }
         
         .media-info {
             margin-top: 10px;
             font-size: 14px;
             color: #666;
+            text-align: center;
         }
         
         .font-options {
@@ -233,6 +245,18 @@
             display: none !important;
         }
         
+        .status-message {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 6px;
+            text-align: center;
+        }
+        
+        .status-success {
+            background: #d4edda;
+            color: #155724;
+        }
+        
         @media (max-width: 768px) {
             .checkbox-group {
                 flex-direction: column;
@@ -246,6 +270,10 @@
             .btn {
                 width: 100%;
                 margin-right: 0;
+            }
+            
+            .media-item {
+                min-width: 100%;
             }
         }
     </style>
@@ -329,7 +357,9 @@
                 </div>
             </div>
             
-            <div class="media-preview" id="mediaPreviewContainer"></div>
+            <div class="media-preview" id="mediaPreviewContainer">
+                <p style="color: #888; font-size: 14px;">Uploaded media will appear here with delete options</p>
+            </div>
             
             <div class="button-group">
                 <button class="btn" id="generateBtn">Generate Greetings</button>
@@ -394,7 +424,7 @@
             musicUploadInput.addEventListener('change', handleMusicUpload);
             videoUploadInput.addEventListener('change', handleVideoUpload);
             
-            // Update preview on input changes (without validation)
+            // Update preview on input changes
             [greetingNameInput, greetingProverbInput, bgColorInput, fontColorInput, 
              fontFaceSelect, fontSizeSelect, isBoldCheckbox, isItalicCheckbox].forEach(el => {
                 el.addEventListener('input', debounce(updatePreview, 300));
@@ -417,7 +447,7 @@
         // Update button text based on uploaded media
         function updateGenerateButtonText() {
             const hasAudioOrVideo = uploadedMusic || uploadedVideo;
-            generateBtn.textContent = hasAudioOrVideo ? 'Generate Greetings' : 'Generate Greetings';
+            generateBtn.textContent = hasAudioOrVideo ? 'Generate Video Greeting' : 'Generate Image Greeting';
         }
         
         // Clear canvas
@@ -431,7 +461,6 @@
             const name = greetingNameInput.value;
             const proverb = greetingProverbInput.value;
             
-            // Only update if we have content to show
             if (name || proverb) {
                 renderCanvas(name, proverb);
             } else {
@@ -439,7 +468,7 @@
             }
         }
         
-        // Render canvas with text - FIXED: Clear canvas before drawing to prevent duplication
+        // Render canvas with text
         function renderCanvas(name = '', proverb = '') {
             clearCanvas();
             
@@ -471,19 +500,23 @@
             ctx.fillStyle = fontColorInput.value;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.strokeStyle = '#000';
-            ctx.lineWidth = 2;
+            
+            // Add stroke for better visibility
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
             
             // Draw greeting name (larger, at top)
             if (name) {
-                ctx.font = `bold ${fontSize * 1.5}px ${fontFace}`;
-                if (isItalic) ctx.font = `bold italic ${fontSize * 1.5}px ${fontFace}`;
+                const nameFontSize = fontSize * 1.5;
+                ctx.font = (isBold ? 'bold ' : '') + (isItalic ? 'italic ' : '') + `${nameFontSize}px ${fontFace}`;
+                ctx.strokeText(name, previewCanvas.width / 2, previewCanvas.height / 3);
                 ctx.fillText(name, previewCanvas.width / 2, previewCanvas.height / 3);
             }
             
             // Draw proverb (below name)
             if (proverb) {
                 ctx.font = fontStyle;
+                ctx.strokeText(proverb, previewCanvas.width / 2, previewCanvas.height / 2);
                 ctx.fillText(proverb, previewCanvas.width / 2, previewCanvas.height / 2);
             }
         }
@@ -505,7 +538,7 @@
             reader.readAsDataURL(file);
         }
         
-        // Handle music upload - FIXED: Get audio duration
+        // Handle music upload
         function handleMusicUpload(e) {
             const file = e.target.files[0];
             if (!file) return;
@@ -516,15 +549,18 @@
             // Get audio duration
             const audio = new Audio(uploadedMusic);
             audio.addEventListener('loadedmetadata', () => {
-                audioDuration = audio.duration * 1000; // in milliseconds
-                console.log('Audio duration:', audioDuration);
+                audioDuration = audio.duration * 1000;
+                console.log('Audio duration loaded:', audioDuration + 'ms');
+            });
+            audio.addEventListener('error', () => {
+                console.error('Error loading audio metadata');
             });
             
             updateMediaPreview();
             updateGenerateButtonText();
         }
         
-        // Handle video upload - FIXED: Get video duration
+        // Handle video upload
         function handleVideoUpload(e) {
             const file = e.target.files[0];
             if (!file) return;
@@ -538,8 +574,11 @@
             const video = document.createElement('video');
             video.src = uploadedVideo;
             video.addEventListener('loadedmetadata', () => {
-                videoDuration = video.duration * 1000; // in milliseconds
-                console.log('Video duration:', videoDuration);
+                videoDuration = video.duration * 1000;
+                console.log('Video duration loaded:', videoDuration + 'ms');
+            });
+            video.addEventListener('error', () => {
+                console.error('Error loading video metadata');
             });
             
             updateMediaPreview();
@@ -550,6 +589,13 @@
         function updateMediaPreview() {
             mediaPreviewContainer.innerHTML = '';
             
+            const hasMedia = bgImage || uploadedMusic || uploadedVideo;
+            
+            if (!hasMedia) {
+                mediaPreviewContainer.innerHTML = '<p style="color: #888; font-size: 14px;">Uploaded media will appear here with delete options</p>';
+                return;
+            }
+            
             if (bgImage) {
                 const imgElement = document.createElement('img');
                 imgElement.src = bgImage.src;
@@ -559,18 +605,25 @@
                 const deleteBtn = document.createElement('button');
                 deleteBtn.className = 'delete-btn';
                 deleteBtn.innerHTML = '×';
+                deleteBtn.title = 'Delete background image';
                 deleteBtn.onclick = () => {
-                    bgImage = null;
-                    bgImageInput.value = '';
-                    updatePreview();
-                    updateMediaPreview();
+                    if (confirm('Delete this background image?')) {
+                        bgImage = null;
+                        bgImageInput.value = '';
+                        updatePreview();
+                        updateMediaPreview();
+                    }
                 };
                 
                 const mediaItem = document.createElement('div');
                 mediaItem.className = 'media-item';
                 mediaItem.appendChild(imgElement);
                 mediaItem.appendChild(deleteBtn);
-                mediaItem.innerHTML += '<div style="margin-top:5px;font-size:12px">Background Image</div>';
+                
+                const info = document.createElement('div');
+                info.className = 'media-info';
+                info.textContent = 'Background Image';
+                mediaItem.appendChild(info);
                 
                 mediaPreviewContainer.appendChild(mediaItem);
             }
@@ -584,20 +637,27 @@
                 const deleteBtn = document.createElement('button');
                 deleteBtn.className = 'delete-btn';
                 deleteBtn.innerHTML = '×';
+                deleteBtn.title = 'Delete music';
                 deleteBtn.onclick = () => {
-                    uploadedMusic = null;
-                    audioBlob = null;
-                    audioDuration = 0;
-                    musicUploadInput.value = '';
-                    updateMediaPreview();
-                    updateGenerateButtonText();
+                    if (confirm('Delete this music?')) {
+                        uploadedMusic = null;
+                        audioBlob = null;
+                        audioDuration = 0;
+                        musicUploadInput.value = '';
+                        updateMediaPreview();
+                        updateGenerateButtonText();
+                    }
                 };
                 
                 const mediaItem = document.createElement('div');
                 mediaItem.className = 'media-item';
                 mediaItem.appendChild(audioElement);
                 mediaItem.appendChild(deleteBtn);
-                mediaItem.innerHTML += '<div style="margin-top:5px;font-size:12px">Music</div>';
+                
+                const info = document.createElement('div');
+                info.className = 'media-info';
+                info.textContent = 'Music';
+                mediaItem.appendChild(info);
                 
                 mediaPreviewContainer.appendChild(mediaItem);
             }
@@ -612,21 +672,28 @@
                 const deleteBtn = document.createElement('button');
                 deleteBtn.className = 'delete-btn';
                 deleteBtn.innerHTML = '×';
+                deleteBtn.title = 'Delete video';
                 deleteBtn.onclick = () => {
-                    uploadedVideo = null;
-                    videoBlob = null;
-                    videoDuration = 0;
-                    videoUploadInput.value = '';
-                    videoPreview.classList.add('hidden');
-                    updateMediaPreview();
-                    updateGenerateButtonText();
+                    if (confirm('Delete this video?')) {
+                        uploadedVideo = null;
+                        videoBlob = null;
+                        videoDuration = 0;
+                        videoUploadInput.value = '';
+                        videoPreview.classList.add('hidden');
+                        updateMediaPreview();
+                        updateGenerateButtonText();
+                    }
                 };
                 
                 const mediaItem = document.createElement('div');
                 mediaItem.className = 'media-item';
                 mediaItem.appendChild(videoElement);
                 mediaItem.appendChild(deleteBtn);
-                mediaItem.innerHTML += '<div style="margin-top:5px;font-size:12px">Video</div>';
+                
+                const info = document.createElement('div');
+                info.className = 'media-info';
+                info.textContent = 'Video';
+                mediaItem.appendChild(info);
                 
                 mediaPreviewContainer.appendChild(mediaItem);
             }
@@ -646,10 +713,8 @@
             const hasAudioOrVideo = uploadedMusic || uploadedVideo;
             
             if (hasAudioOrVideo) {
-                // Generate video
                 await generateVideoGreeting(name, proverb);
             } else {
-                // Generate image
                 generateImageGreeting(name, proverb);
             }
         }
@@ -658,18 +723,21 @@
         function generateImageGreeting(name, proverb) {
             renderCanvas(name, proverb);
             
-            // Convert canvas to blob
             previewCanvas.toBlob((blob) => {
                 generatedBlob = blob;
                 generatedType = 'image';
                 downloadBtn.disabled = false;
                 shareBtn.disabled = false;
+                alert('Image greeting generated! Ready to download.');
             }, 'image/jpeg', 0.92);
         }
         
-        // Generate video greeting - FIXED: Play till audio and video fully end
+        // Generate video greeting - FIXED: All media plays simultaneously
         async function generateVideoGreeting(name, proverb) {
             try {
+                generateBtn.disabled = true;
+                generateBtn.textContent = 'Generating... Please wait';
+                
                 // Create a temporary canvas for video frames
                 const videoCanvas = document.createElement('canvas');
                 const videoCtx = videoCanvas.getContext('2d');
@@ -677,13 +745,13 @@
                 let width = 800;
                 let height = 600;
                 
-                // If video is uploaded, use its dimensions
+                // Use video dimensions if available, otherwise use canvas dimensions
                 if (uploadedVideo) {
                     const tempVideo = document.createElement('video');
                     tempVideo.src = uploadedVideo;
-                    await new Promise((resolve) => {
+                    await new Promise((resolve, reject) => {
                         tempVideo.onloadedmetadata = resolve;
-                        tempVideo.onerror = () => alert('Error loading video');
+                        tempVideo.onerror = () => reject(new Error('Error loading video'));
                     });
                     width = tempVideo.videoWidth || 800;
                     height = tempVideo.videoHeight || 600;
@@ -716,22 +784,30 @@
                     generatedType = 'video';
                     downloadBtn.disabled = false;
                     shareBtn.disabled = false;
+                    generateBtn.disabled = false;
+                    generateBtn.textContent = uploadedMusic || uploadedVideo ? 'Generate Video Greeting' : 'Generate Image Greeting';
                     alert('Video greeting generated! Ready to download.');
+                };
+                
+                mediaRecorder.onerror = (e) => {
+                    console.error('MediaRecorder error:', e);
+                    generateBtn.disabled = false;
+                    generateBtn.textContent = uploadedMusic || uploadedVideo ? 'Generate Video Greeting' : 'Generate Image Greeting';
+                    alert('Error recording video: ' + e.message);
                 };
                 
                 mediaRecorder.start();
                 
-                // Setup audio context if music is uploaded
+                // Setup audio
                 let audioContext = null;
                 let audioSource = null;
                 let audioBuffer = null;
-                let audioStartTime = null;
-                let audioPlaying = false;
+                let audioStarted = false;
                 
+                // Load audio if music uploaded
                 if (uploadedMusic) {
                     audioContext = new (window.AudioContext || window.webkitAudioContext)();
                     
-                    // Load audio file
                     try {
                         const response = await fetch(uploadedMusic);
                         const arrayBuffer = await response.arrayBuffer();
@@ -739,49 +815,66 @@
                         audioDuration = audioBuffer.duration * 1000;
                     } catch (e) {
                         console.error('Error loading audio:', e);
+                        alert('Error loading audio file. Please try a different file.');
+                        mediaRecorder.stop();
+                        generateBtn.disabled = false;
+                        generateBtn.textContent = uploadedMusic || uploadedVideo ? 'Generate Video Greeting' : 'Generate Image Greeting';
+                        return;
                     }
                 }
                 
-                // Create video element if video is uploaded
+                // Setup video
                 const videoElement = document.createElement('video');
                 videoElement.src = uploadedVideo || '';
                 videoElement.muted = true;
                 videoElement.loop = false;
+                videoElement.crossOrigin = 'anonymous';
                 
                 let videoReady = false;
+                
                 if (uploadedVideo) {
-                    await new Promise((resolve) => {
+                    await new Promise((resolve, reject) => {
                         videoElement.onloadedmetadata = () => {
                             videoDuration = videoElement.duration * 1000;
                             videoReady = true;
                             resolve();
                         };
-                        videoElement.onerror = () => alert('Error loading video');
+                        videoElement.onerror = () => reject(new Error('Error loading video'));
                     });
-                    videoElement.play().catch(e => console.error('Error playing video:', e));
+                    
+                    // Start video playback
+                    try {
+                        await videoElement.play();
+                    } catch (e) {
+                        console.error('Video playback error:', e);
+                        // Try without sound
+                        videoElement.muted = true;
+                        await videoElement.play();
+                    }
                 } else {
                     videoReady = true;
                 }
                 
-                // Calculate total duration - use the longest of audio or video
+                // Calculate total duration - use the longest
                 const totalDuration = Math.max(audioDuration, videoDuration, 5000);
-                console.log('Total duration:', totalDuration, 'ms');
+                console.log('Generating video for:', totalDuration + 'ms');
                 
                 // Animation function
                 let startTime = null;
                 let finished = false;
+                let lastFrameTime = 0;
                 
-                const drawFrame = (timestamp) => {
+                const drawFrame = async (timestamp) => {
                     if (finished) return;
                     
                     if (!startTime) startTime = timestamp;
                     const elapsed = timestamp - startTime;
                     
-                    // Clear canvas
+                    // Clear canvas with background color
                     videoCtx.fillStyle = bgColorInput.value;
                     videoCtx.fillRect(0, 0, videoCanvas.width, videoCanvas.height);
                     
-                    // Draw background image if exists
+                    // Draw background image if exists (centered and scaled)
                     if (bgImage && bgImage.complete) {
                         const ratio = Math.min(
                             videoCanvas.width / bgImage.width,
@@ -794,56 +887,93 @@
                         videoCtx.drawImage(bgImage, x, y, newWidth, newHeight);
                     }
                     
-                    // Draw video frame if video exists
+                    // Draw video frame if video exists and is playing
                     if (uploadedVideo && videoElement.readyState >= videoElement.HAVE_CURRENT_DATA) {
+                        // Draw video full size
                         videoCtx.drawImage(videoElement, 0, 0, videoCanvas.width, videoCanvas.height);
                     }
                     
-                    // Draw text
+                    // Set up text styling with stroke for visibility over video
                     const fontSize = parseInt(fontSizeSelect.value);
                     const fontFace = fontFaceSelect.value;
                     const isBold = isBoldCheckbox.checked;
                     const isItalic = isItalicCheckbox.checked;
                     
+                    // Calculate text positions - adjusted to be visible over video
+                    const textYOffset = videoCanvas.height * 0.15; // 15% from top for name
+                    const textYOffset2 = videoCanvas.height * 0.5; // 50% from top for proverb
+                    
                     let fontStyle = '';
                     if (isBold) fontStyle += 'bold ';
                     if (isItalic) fontStyle += 'italic ';
-                    fontStyle += `${fontSize * 2}px ${fontFace}`;
                     
-                    videoCtx.font = fontStyle;
-                    videoCtx.fillStyle = fontColorInput.value;
-                    videoCtx.textAlign = 'center';
-                    videoCtx.textBaseline = 'middle';
-                    videoCtx.fillText(name, videoCanvas.width / 2, videoCanvas.height / 3);
-                    videoCtx.fillText(proverb, videoCanvas.width / 2, videoCanvas.height / 2);
+                    // Draw greeting name - larger and at top
+                    if (name) {
+                        const nameFontSize = fontSize * 2.5; // Larger for visibility
+                        videoCtx.font = fontStyle + `${nameFontSize}px ${fontFace}`;
+                        videoCtx.fillStyle = fontColorInput.value;
+                        videoCtx.textAlign = 'center';
+                        videoCtx.textBaseline = 'middle';
+                        
+                        // Add black stroke for better visibility
+                        videoCtx.strokeStyle = '#000000';
+                        videoCtx.lineWidth = 4;
+                        videoCtx.strokeText(name, videoCanvas.width / 2, textYOffset);
+                        videoCtx.fillText(name, videoCanvas.width / 2, textYOffset);
+                    }
                     
-                    // Play audio if available and not already playing
-                    if (audioBuffer && !audioPlaying && elapsed >= 100) {
-                        audioPlaying = true;
-                        audioStartTime = timestamp;
+                    // Draw proverb - below name
+                    if (proverb) {
+                        const proverbFontSize = fontSize * 1.8;
+                        videoCtx.font = fontStyle + `${proverbFontSize}px ${fontFace}`;
+                        videoCtx.fillStyle = fontColorInput.value;
+                        videoCtx.textAlign = 'center';
+                        videoCtx.textBaseline = 'middle';
+                        
+                        videoCtx.strokeStyle = '#000000';
+                        videoCtx.lineWidth = 3;
+                        videoCtx.strokeText(proverb, videoCanvas.width / 2, textYOffset2);
+                        videoCtx.fillText(proverb, videoCanvas.width / 2, textYOffset2);
+                    }
+                    
+                    // Start audio playback if not started and we have audio
+                    if (audioBuffer && !audioStarted && elapsed >= 100) {
+                        audioStarted = true;
                         audioSource = audioContext.createBufferSource();
                         audioSource.buffer = audioBuffer;
                         audioSource.connect(audioContext.destination);
-                        audioSource.start(0, 0);
+                        audioSource.start(0);
+                        console.log('Audio playback started');
                     }
                     
                     // Continue animation until all media finishes
                     if (elapsed < totalDuration) {
                         requestAnimationFrame(drawFrame);
                     } else {
-                        // Stop recording
+                        // Stop everything
                         finished = true;
                         mediaRecorder.stop();
+                        
                         if (audioSource) {
-                            audioSource.stop();
+                            try {
+                                audioSource.stop();
+                            } catch (e) {
+                                console.log('Audio source already stopped');
+                            }
                             audioSource = null;
                         }
+                        
                         if (videoElement) {
                             videoElement.pause();
+                            videoElement.currentTime = 0;
                         }
+                        
                         if (audioContext) {
                             audioContext.close();
                         }
+                        
+                        generateBtn.disabled = false;
+                        generateBtn.textContent = uploadedMusic || uploadedVideo ? 'Generate Video Greeting' : 'Generate Image Greeting';
                     }
                 };
                 
@@ -852,6 +982,8 @@
                 
             } catch (error) {
                 console.error('Error generating video greeting:', error);
+                generateBtn.disabled = false;
+                generateBtn.textContent = uploadedMusic || uploadedVideo ? 'Generate Video Greeting' : 'Generate Image Greeting';
                 alert('Error generating video: ' + error.message);
             }
         }
@@ -889,11 +1021,9 @@
             const text = `${name}: ${proverb}`;
             
             try {
-                // Create file for sharing
                 const fileName = generatedType === 'video' ? 'greeting.mp4' : 'greeting.jpg';
                 const file = new File([generatedBlob], fileName, { type: generatedType === 'video' ? 'video/mp4' : 'image/jpeg' });
                 
-                // Try Web Share API
                 if (navigator.share) {
                     await navigator.share({
                         title: name,
@@ -901,7 +1031,6 @@
                         files: [file]
                     });
                 } else {
-                    // Fallback: show download option
                     alert('Web Share API not supported. Please use the Download button to save and share manually.');
                 }
             } catch (error) {
