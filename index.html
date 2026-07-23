@@ -6,8 +6,8 @@
     <title>Greetings Card Generator</title>
     <style>
         :root {
-            --app-bg: #FFE4E1; /* Rose background */
-            --btn-color: #0000FF; /* Blue buttons */
+            --app-bg: #FFE4E1;
+            --btn-color: #0000FF;
             --btn-hover: #0000CC;
         }
         
@@ -95,6 +95,7 @@
             display: flex;
             gap: 20px;
             margin-top: 10px;
+            flex-wrap: wrap;
         }
         
         .checkbox-group label {
@@ -122,15 +123,24 @@
             transition: background-color 0.3s;
             display: inline-block;
             margin-right: 10px;
+            margin-bottom: 10px;
         }
         
-        .btn:hover {
+        .btn:hover:not(:disabled) {
             background-color: var(--btn-hover);
         }
         
         .btn:disabled {
             background-color: #ccc;
             cursor: not-allowed;
+        }
+        
+        .btn-danger {
+            background-color: #ff4444;
+        }
+        
+        .btn-danger:hover:not(:disabled) {
+            background-color: #cc0000;
         }
         
         .button-group {
@@ -160,11 +170,45 @@
             display: none;
         }
         
-        .media-controls {
-            margin-top: 15px;
+        .media-preview {
             display: flex;
-            gap: 10px;
-            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+        }
+        
+        .media-item {
+            position: relative;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            padding: 10px;
+            background: white;
+        }
+        
+        .media-item img,
+        .media-item video,
+        .media-item audio {
+            max-width: 200px;
+            max-height: 150px;
+        }
+        
+        .media-item .delete-btn {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: #ff4444;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 25px;
+            height: 25px;
+            cursor: pointer;
+            font-size: 12px;
+            line-height: 1;
+        }
+        
+        .media-item .delete-btn:hover {
+            background: #cc0000;
         }
         
         .media-info {
@@ -185,6 +229,10 @@
             color: #888;
         }
         
+        .hidden {
+            display: none !important;
+        }
+        
         @media (max-width: 768px) {
             .checkbox-group {
                 flex-direction: column;
@@ -198,7 +246,6 @@
             .btn {
                 width: 100%;
                 margin-right: 0;
-                margin-bottom: 10px;
             }
         }
     </style>
@@ -213,13 +260,11 @@
             <div class="form-group">
                 <label for="greetingName">Greeting Name *</label>
                 <input type="text" id="greetingName" placeholder="e.g., Good Morning, Happy Birthday, Merry Christmas">
-                <div class="upload-info">Enter the main greeting text</div>
             </div>
             
             <div class="form-group">
                 <label for="greetingProverb">Greeting Proverb/Message *</label>
                 <input type="text" id="greetingProverb" placeholder="e.g., Wishing you a wonderful day!">
-                <div class="upload-info">Enter your custom message or proverb</div>
             </div>
             
             <div class="form-group">
@@ -235,19 +280,16 @@
             <div class="form-group">
                 <label for="bgImage">Background Image (Optional)</label>
                 <input type="file" id="bgImage" accept="image/*">
-                <div class="upload-info">Upload an image to use as background</div>
             </div>
             
             <div class="form-group">
                 <label for="musicUpload">Upload Music (Optional)</label>
                 <input type="file" id="musicUpload" accept="audio/*">
-                <div class="upload-info">Upload an audio file for background music</div>
             </div>
             
             <div class="form-group">
                 <label for="videoUpload">Upload Video (Optional)</label>
                 <input type="file" id="videoUpload" accept="video/*">
-                <div class="upload-info">Upload a video file to create a video greeting</div>
             </div>
             
             <div class="form-group">
@@ -263,7 +305,6 @@
                             <option value="Verdana">Verdana</option>
                             <option value="Comic Sans MS">Comic Sans MS</option>
                             <option value="Impact">Impact</option>
-                            <option value="Lucida Console">Lucida Console</option>
                         </select>
                     </div>
                     <div>
@@ -288,20 +329,19 @@
                 </div>
             </div>
             
+            <div class="media-preview" id="mediaPreviewContainer"></div>
+            
             <div class="button-group">
-                <button class="btn" id="generateBtn">Generate Greeting</button>
-                <button class="btn" id="downloadBtn" disabled>Download Image</button>
-                <button class="btn" id="shareBtn" disabled>Share on Social Media</button>
-                <button class="btn" id="playMusicBtn" disabled>Play Music</button>
-                <button class="btn" id="stopMusicBtn" disabled>Stop Music</button>
+                <button class="btn" id="generateBtn">Generate Greetings</button>
+                <button class="btn" id="downloadBtn" disabled>Download</button>
+                <button class="btn" id="shareBtn" disabled>Share</button>
             </div>
         </div>
         
         <div class="card preview-container">
             <h2>Preview</h2>
             <canvas id="previewCanvas" width="800" height="600"></canvas>
-            <video id="videoPreview" controls></video>
-            <div id="mediaInfo" class="media-info"></div>
+            <video id="videoPreview" controls class="hidden"></video>
         </div>
     </div>
     
@@ -321,45 +361,40 @@
         const generateBtn = document.getElementById('generateBtn');
         const downloadBtn = document.getElementById('downloadBtn');
         const shareBtn = document.getElementById('shareBtn');
-        const playMusicBtn = document.getElementById('playMusicBtn');
-        const stopMusicBtn = document.getElementById('stopMusicBtn');
         const previewCanvas = document.getElementById('previewCanvas');
         const videoPreview = document.getElementById('videoPreview');
-        const mediaInfo = document.getElementById('mediaInfo');
+        const mediaPreviewContainer = document.getElementById('mediaPreviewContainer');
         
         // State
         let bgImage = null;
         let uploadedMusic = null;
         let uploadedVideo = null;
-        let audioContext = null;
-        let audioSource = null;
-        let isPlaying = false;
-        let mediaRecorder = null;
-        let recordedChunks = [];
+        let audioBlob = null;
+        let videoBlob = null;
+        let generatedBlob = null;
+        let generatedType = null; // 'image' or 'video'
         
         // Canvas context
         const ctx = previewCanvas.getContext('2d');
         
         // Initialize
         function init() {
-            // Set initial canvas background
             clearCanvas();
+            updateGenerateButtonText();
             
             // Event Listeners
-            generateBtn.addEventListener('click', generateGreeting);
-            downloadBtn.addEventListener('click', downloadImage);
-            shareBtn.addEventListener('click', shareOnSocialMedia);
-            playMusicBtn.addEventListener('click', playMusic);
-            stopMusicBtn.addEventListener('click', stopMusic);
+            generateBtn.addEventListener('click', handleGenerate);
+            downloadBtn.addEventListener('click', handleDownload);
+            shareBtn.addEventListener('click', handleShare);
             
             bgImageInput.addEventListener('change', handleBgImageUpload);
             musicUploadInput.addEventListener('change', handleMusicUpload);
             videoUploadInput.addEventListener('change', handleVideoUpload);
             
-            // Real-time preview (optional)
+            // Update preview on input changes (without validation)
             [greetingNameInput, greetingProverbInput, bgColorInput, fontColorInput, 
              fontFaceSelect, fontSizeSelect, isBoldCheckbox, isItalicCheckbox].forEach(el => {
-                el.addEventListener('input', debounce(generateGreeting, 500));
+                el.addEventListener('input', debounce(updatePreview, 300));
             });
         }
         
@@ -376,113 +411,33 @@
             };
         }
         
+        // Update button text based on uploaded media
+        function updateGenerateButtonText() {
+            const hasAudioOrVideo = uploadedMusic || uploadedVideo;
+            generateBtn.textContent = hasAudioOrVideo ? 'Generate Greetings' : 'Generate Greetings';
+        }
+        
         // Clear canvas
         function clearCanvas() {
             ctx.fillStyle = bgColorInput.value;
             ctx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
         }
         
-        // Handle background image upload
-        function handleBgImageUpload(e) {
-            const file = e.target.files[0];
-            if (!file) return;
+        // Update preview without validation
+        function updatePreview() {
+            const name = greetingNameInput.value;
+            const proverb = greetingProverbInput.value;
             
-            const reader = new FileReader();
-            reader.onload = function(event) {
-                bgImage = new Image();
-                bgImage.onload = function() {
-                    generateGreeting();
-                };
-                bgImage.src = event.target.result;
-            };
-            reader.readAsDataURL(file);
+            // Only update if we have content to show
+            if (name || proverb) {
+                renderCanvas(name, proverb);
+            } else {
+                clearCanvas();
+            }
         }
         
-        // Handle music upload
-        function handleMusicUpload(e) {
-            const file = e.target.files[0];
-            if (!file) return;
-            
-            uploadedMusic = URL.createObjectURL(file);
-            mediaInfo.textContent = `Music: ${file.name} (Ready to play)`;
-            playMusicBtn.disabled = false;
-            stopMusicBtn.disabled = false;
-        }
-        
-        // Handle video upload
-        function handleVideoUpload(e) {
-            const file = e.target.files[0];
-            if (!file) return;
-            
-            uploadedVideo = URL.createObjectURL(file);
-            videoPreview.src = uploadedVideo;
-            videoPreview.style.display = 'block';
-            mediaInfo.textContent = `Video: ${file.name} (Use Generate to create video greeting)`;
-        }
-        
-        // Play music
-        function playMusic() {
-            if (!uploadedMusic) {
-                alert('Please upload music first');
-                return;
-            }
-            
-            if (!audioContext) {
-                audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            }
-            
-            if (audioSource) {
-                audioSource.disconnect();
-            }
-            
-            audioSource = audioContext.createMediaElementSource(document.getElementById('audioElement'));
-            audioSource.connect(audioContext.destination);
-            
-            const audio = document.getElementById('audioElement') || createAudioElement();
-            audio.src = uploadedMusic;
-            audio.play().catch(e => {
-                console.error('Error playing audio:', e);
-            });
-            
-            isPlaying = true;
-        }
-        
-        // Create audio element
-        function createAudioElement() {
-            const audio = document.createElement('audio');
-            audio.id = 'audioElement';
-            audio.style.display = 'none';
-            document.body.appendChild(audio);
-            return audio;
-        }
-        
-        // Stop music
-        function stopMusic() {
-            const audio = document.getElementById('audioElement');
-            if (audio) {
-                audio.pause();
-                audio.currentTime = 0;
-            }
-            
-            if (audioSource) {
-                audioSource.disconnect();
-                audioSource = null;
-            }
-            
-            isPlaying = false;
-        }
-        
-        // Generate greeting
-        function generateGreeting() {
-            const name = greetingNameInput.value.trim();
-            const proverb = greetingProverbInput.value.trim();
-            
-            if (!name || !proverb) {
-                alert('Please enter both Greeting Name and Proverb');
-                return;
-            }
-            
-            // Clear canvas
+        // Render canvas with text
+        function renderCanvas(name = '', proverb = '') {
             clearCanvas();
             
             // Draw background image if uploaded
@@ -495,7 +450,6 @@
                 const newHeight = bgImage.height * ratio;
                 const x = (previewCanvas.width - newWidth) / 2;
                 const y = (previewCanvas.height - newHeight) / 2;
-                
                 ctx.drawImage(bgImage, x, y, newWidth, newHeight);
             }
             
@@ -514,89 +468,302 @@
             ctx.fillStyle = fontColorInput.value;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
             
             // Draw greeting name (larger, at top)
-            ctx.font = `bold ${fontSize * 1.5}px ${fontFace}`;
-            ctx.fillText(name, previewCanvas.width / 2, previewCanvas.height / 3);
+            if (name) {
+                ctx.font = `bold ${fontSize * 1.5}px ${fontFace}`;
+                if (isItalic) ctx.font = `bold italic ${fontSize * 1.5}px ${fontFace}`;
+                ctx.fillText(name, previewCanvas.width / 2, previewCanvas.height / 3);
+            }
             
             // Draw proverb (below name)
-            ctx.font = fontStyle;
-            ctx.fillText(proverb, previewCanvas.width / 2, previewCanvas.height / 2);
-            
-            // Enable download and share buttons
-            downloadBtn.disabled = false;
-            shareBtn.disabled = false;
-            
-            // If video is uploaded, offer to create video greeting
-            if (uploadedVideo) {
-                if (confirm('Video uploaded! Would you like to create a video greeting with your text overlay?')) {
-                    createVideoGreeting();
-                }
+            if (proverb) {
+                ctx.font = fontStyle;
+                ctx.fillText(proverb, previewCanvas.width / 2, previewCanvas.height / 2);
             }
         }
         
-        // Create video greeting
-        async function createVideoGreeting() {
-            if (!uploadedVideo) {
-                alert('Please upload a video first');
+        // Handle background image upload
+        function handleBgImageUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                bgImage = new Image();
+                bgImage.onload = function() {
+                    updatePreview();
+                    updateMediaPreview();
+                };
+                bgImage.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        // Handle music upload
+        function handleMusicUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            uploadedMusic = URL.createObjectURL(file);
+            audioBlob = file;
+            updateMediaPreview();
+            updateGenerateButtonText();
+        }
+        
+        // Handle video upload
+        function handleVideoUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            uploadedVideo = URL.createObjectURL(file);
+            videoBlob = file;
+            videoPreview.src = uploadedVideo;
+            videoPreview.classList.remove('hidden');
+            updateMediaPreview();
+            updateGenerateButtonText();
+        }
+        
+        // Update media preview section
+        function updateMediaPreview() {
+            mediaPreviewContainer.innerHTML = '';
+            
+            if (bgImage) {
+                const imgElement = document.createElement('img');
+                imgElement.src = bgImage.src;
+                imgElement.style.maxWidth = '200px';
+                imgElement.style.maxHeight = '150px';
+                
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'delete-btn';
+                deleteBtn.innerHTML = '×';
+                deleteBtn.onclick = () => {
+                    bgImage = null;
+                    bgImageInput.value = '';
+                    updatePreview();
+                    updateMediaPreview();
+                };
+                
+                const mediaItem = document.createElement('div');
+                mediaItem.className = 'media-item';
+                mediaItem.appendChild(imgElement);
+                mediaItem.appendChild(deleteBtn);
+                mediaItem.innerHTML += '<div style="margin-top:5px;font-size:12px">Background Image</div>';
+                
+                mediaPreviewContainer.appendChild(mediaItem);
+            }
+            
+            if (uploadedMusic) {
+                const audioElement = document.createElement('audio');
+                audioElement.src = uploadedMusic;
+                audioElement.controls = true;
+                audioElement.style.maxWidth = '200px';
+                
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'delete-btn';
+                deleteBtn.innerHTML = '×';
+                deleteBtn.onclick = () => {
+                    uploadedMusic = null;
+                    audioBlob = null;
+                    musicUploadInput.value = '';
+                    updateMediaPreview();
+                    updateGenerateButtonText();
+                };
+                
+                const mediaItem = document.createElement('div');
+                mediaItem.className = 'media-item';
+                mediaItem.appendChild(audioElement);
+                mediaItem.appendChild(deleteBtn);
+                mediaItem.innerHTML += '<div style="margin-top:5px;font-size:12px">Music</div>';
+                
+                mediaPreviewContainer.appendChild(mediaItem);
+            }
+            
+            if (uploadedVideo) {
+                const videoElement = document.createElement('video');
+                videoElement.src = uploadedVideo;
+                videoElement.controls = true;
+                videoElement.style.maxWidth = '200px';
+                videoElement.style.maxHeight = '150px';
+                
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'delete-btn';
+                deleteBtn.innerHTML = '×';
+                deleteBtn.onclick = () => {
+                    uploadedVideo = null;
+                    videoBlob = null;
+                    videoUploadInput.value = '';
+                    videoPreview.classList.add('hidden');
+                    updateMediaPreview();
+                    updateGenerateButtonText();
+                };
+                
+                const mediaItem = document.createElement('div');
+                mediaItem.className = 'media-item';
+                mediaItem.appendChild(videoElement);
+                mediaItem.appendChild(deleteBtn);
+                mediaItem.innerHTML += '<div style="margin-top:5px;font-size:12px">Video</div>';
+                
+                mediaPreviewContainer.appendChild(mediaItem);
+            }
+        }
+        
+        // Handle generate button click
+        async function handleGenerate() {
+            const name = greetingNameInput.value.trim();
+            const proverb = greetingProverbInput.value.trim();
+            
+            if (!name || !proverb) {
+                alert('Please enter both Greeting Name and Proverb');
                 return;
             }
             
+            // Determine output type
+            const hasAudioOrVideo = uploadedMusic || uploadedVideo;
+            
+            if (hasAudioOrVideo) {
+                // Generate video
+                await generateVideoGreeting(name, proverb);
+            } else {
+                // Generate image
+                generateImageGreeting(name, proverb);
+            }
+        }
+        
+        // Generate image greeting
+        function generateImageGreeting(name, proverb) {
+            renderCanvas(name, proverb);
+            
+            // Convert canvas to blob
+            previewCanvas.toBlob((blob) => {
+                generatedBlob = blob;
+                generatedType = 'image';
+                downloadBtn.disabled = false;
+                shareBtn.disabled = false;
+            }, 'image/jpeg', 0.92);
+        }
+        
+        // Generate video greeting
+        async function generateVideoGreeting(name, proverb) {
             try {
-                // Create a temporary video element
-                const tempVideo = document.createElement('video');
-                tempVideo.src = uploadedVideo;
-                tempVideo.muted = true;
-                tempVideo.loop = true;
-                
-                // Wait for video to load
-                await new Promise((resolve) => {
-                    tempVideo.onloadedmetadata = resolve;
-                    tempVideo.onerror = () => alert('Error loading video');
-                });
-                
-                // Create a canvas for video processing
+                // Create a temporary canvas for video frames
                 const videoCanvas = document.createElement('canvas');
-                videoCanvas.width = tempVideo.videoWidth;
-                videoCanvas.height = tempVideo.videoHeight;
                 const videoCtx = videoCanvas.getContext('2d');
                 
-                // Create a stream from the canvas
+                let width = 800;
+                let height = 600;
+                
+                // If video is uploaded, use its dimensions
+                if (uploadedVideo) {
+                    const tempVideo = document.createElement('video');
+                    tempVideo.src = uploadedVideo;
+                    await new Promise((resolve) => {
+                        tempVideo.onloadedmetadata = resolve;
+                        tempVideo.onerror = () => alert('Error loading video');
+                    });
+                    width = tempVideo.videoWidth || 800;
+                    height = tempVideo.videoHeight || 600;
+                }
+                
+                videoCanvas.width = width;
+                videoCanvas.height = height;
+                
+                // Create stream from canvas
                 const stream = videoCanvas.captureStream(30);
-                mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+                
+                // Setup MediaRecorder
+                const options = {
+                    mimeType: 'video/mp4;codecs=avc1',
+                    videoBitsPerSecond: 2500000
+                };
+                
+                const mediaRecorder = new MediaRecorder(stream, options);
+                const chunks = [];
                 
                 mediaRecorder.ondataavailable = (e) => {
                     if (e.data.size > 0) {
-                        recordedChunks.push(e.data);
+                        chunks.push(e.data);
                     }
                 };
                 
                 mediaRecorder.onstop = () => {
-                    const blob = new Blob(recordedChunks, { type: 'video/webm' });
-                    const url = URL.createObjectURL(blob);
-                    
-                    // Create download link
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'greeting-video.webm';
-                    a.click();
-                    
-                    URL.revokeObjectURL(url);
-                    recordedChunks = [];
+                    const blob = new Blob(chunks, { type: 'video/mp4' });
+                    generatedBlob = blob;
+                    generatedType = 'video';
+                    downloadBtn.disabled = false;
+                    shareBtn.disabled = false;
+                    alert('Video greeting generated! Ready to download.');
                 };
                 
-                // Start recording
                 mediaRecorder.start();
                 
-                // Draw video frames with text overlay
-                let animationId;
-                const drawFrame = () => {
-                    if (tempVideo.paused || tempVideo.ended) return;
+                // Setup audio context if music is uploaded
+                let audioContext = null;
+                let audioSource = null;
+                let audioBuffer = null;
+                
+                if (uploadedMusic) {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
                     
-                    videoCtx.clearRect(0, 0, videoCanvas.width, videoCanvas.height);
-                    videoCtx.drawImage(tempVideo, 0, 0, videoCanvas.width, videoCanvas.height);
+                    // Load audio file
+                    fetch(uploadedMusic)
+                        .then(response => response.arrayBuffer())
+                        .then(arrayBuffer => audioContext.decodeAudioData(arrayBuffer))
+                        .then(buffer => {
+                            audioBuffer = buffer;
+                        })
+                        .catch(e => {
+                            console.error('Error loading audio:', e);
+                        });
+                }
+                
+                // Create video element if video is uploaded
+                const videoElement = document.createElement('video');
+                videoElement.src = uploadedVideo || '';
+                videoElement.muted = true;
+                videoElement.loop = true;
+                
+                if (uploadedVideo) {
+                    await new Promise((resolve) => {
+                        videoElement.onloadedmetadata = resolve;
+                        videoElement.onerror = () => alert('Error loading video');
+                    });
+                    videoElement.play().catch(e => console.error('Error playing video:', e));
+                }
+                
+                // Animation function
+                let startTime = null;
+                let audioStartTime = null;
+                
+                const drawFrame = (timestamp) => {
+                    if (!startTime) startTime = timestamp;
+                    const elapsed = timestamp - startTime;
                     
-                    // Draw text overlay
+                    // Clear canvas
+                    videoCtx.fillStyle = bgColorInput.value;
+                    videoCtx.fillRect(0, 0, videoCanvas.width, videoCanvas.height);
+                    
+                    // Draw background image if exists
+                    if (bgImage && bgImage.complete) {
+                        const ratio = Math.min(
+                            videoCanvas.width / bgImage.width,
+                            videoCanvas.height / bgImage.height
+                        );
+                        const newWidth = bgImage.width * ratio;
+                        const newHeight = bgImage.height * ratio;
+                        const x = (videoCanvas.width - newWidth) / 2;
+                        const y = (videoCanvas.height - newHeight) / 2;
+                        videoCtx.drawImage(bgImage, x, y, newWidth, newHeight);
+                    }
+                    
+                    // Draw video frame if video exists
+                    if (uploadedVideo && !videoElement.paused && !videoElement.ended) {
+                        videoCtx.drawImage(videoElement, 0, 0, videoCanvas.width, videoCanvas.height);
+                    }
+                    
+                    // Draw text
                     const fontSize = parseInt(fontSizeSelect.value);
                     const fontFace = fontFaceSelect.value;
                     const isBold = isBoldCheckbox.checked;
@@ -611,73 +778,94 @@
                     videoCtx.fillStyle = fontColorInput.value;
                     videoCtx.textAlign = 'center';
                     videoCtx.textBaseline = 'middle';
-                    videoCtx.fillText(greetingNameInput.value, videoCanvas.width / 2, videoCanvas.height / 3);
-                    videoCtx.fillText(greetingProverbInput.value, videoCanvas.width / 2, videoCanvas.height / 2);
+                    videoCtx.fillText(name, videoCanvas.width / 2, videoCanvas.height / 3);
+                    videoCtx.fillText(proverb, videoCanvas.width / 2, videoCanvas.height / 2);
                     
-                    animationId = requestAnimationFrame(drawFrame);
+                    // Play audio if available
+                    if (audioBuffer && !audioStartTime && elapsed >= 100) {
+                        audioStartTime = timestamp;
+                        audioSource = audioContext.createBufferSource();
+                        audioSource.buffer = audioBuffer;
+                        audioSource.connect(audioContext.destination);
+                        audioSource.start(0, elapsed / 1000);
+                    }
+                    
+                    // Continue animation
+                    if (elapsed < 5000) { // 5 seconds
+                        requestAnimationFrame(drawFrame);
+                    } else {
+                        // Stop recording
+                        mediaRecorder.stop();
+                        if (audioSource) {
+                            audioSource.stop();
+                            audioSource = null;
+                        }
+                        if (videoElement) {
+                            videoElement.pause();
+                        }
+                    }
                 };
                 
-                tempVideo.play().then(() => {
-                    drawFrame();
-                }).catch(e => {
-                    console.error('Error playing video:', e);
-                    mediaRecorder.stop();
-                });
-                
-                // Stop recording after 5 seconds (or let user stop)
-                setTimeout(() => {
-                    cancelAnimationFrame(animationId);
-                    mediaRecorder.stop();
-                    tempVideo.pause();
-                }, 5000);
-                
-                alert('Recording your video greeting for 5 seconds. It will download automatically.');
+                // Start animation
+                requestAnimationFrame(drawFrame);
                 
             } catch (error) {
-                console.error('Error creating video greeting:', error);
-                alert('Error creating video greeting: ' + error.message);
+                console.error('Error generating video greeting:', error);
+                alert('Error generating video: ' + error.message);
             }
         }
         
-        // Download image
-        function downloadImage() {
-            const link = document.createElement('a');
-            link.download = 'greeting-card.png';
-            link.href = previewCanvas.toDataURL('image/png');
-            link.click();
+        // Handle download
+        function handleDownload() {
+            if (!generatedBlob) {
+                alert('Please generate a greeting first');
+                return;
+            }
+            
+            const url = URL.createObjectURL(generatedBlob);
+            const a = document.createElement('a');
+            
+            if (generatedType === 'video') {
+                a.download = 'greeting.mp4';
+            } else {
+                a.download = 'greeting.jpg';
+            }
+            
+            a.href = url;
+            a.click();
+            URL.revokeObjectURL(url);
         }
         
-        // Share on social media
-        async function shareOnSocialMedia() {
+        // Handle share
+        async function handleShare() {
+            if (!generatedBlob) {
+                alert('Please generate a greeting first');
+                return;
+            }
+            
             const name = greetingNameInput.value.trim();
             const proverb = greetingProverbInput.value.trim();
             const text = `${name}: ${proverb}`;
             
-            // Convert canvas to blob
-            const blob = await new Promise(resolve => {
-                previewCanvas.toBlob(resolve, 'image/png');
-            });
-            
-            const files = [new File([blob], 'greeting-card.png', { type: 'image/png' })];
-            
             try {
+                // Create file for sharing
+                const fileName = generatedType === 'video' ? 'greeting.mp4' : 'greeting.jpg';
+                const file = new File([generatedBlob], fileName, { type: generatedType === 'video' ? 'video/mp4' : 'image/jpeg' });
+                
                 // Try Web Share API
                 if (navigator.share) {
                     await navigator.share({
                         title: name,
                         text: proverb,
-                        files: files
+                        files: [file]
                     });
                 } else {
-                    // Fallback: download or show instructions
-                    alert('Web Share API not supported. You can download the image and share it manually.');
-                    downloadImage();
+                    // Fallback: show download option
+                    alert('Web Share API not supported. Please use the Download button to save and share manually.');
                 }
             } catch (error) {
                 console.error('Error sharing:', error);
-                // Fallback to download
-                downloadImage();
-                alert('Sharing failed. Image downloaded instead.');
+                alert('Sharing failed. You can download and share manually.');
             }
         }
         
